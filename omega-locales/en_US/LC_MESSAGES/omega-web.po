@@ -1273,3 +1273,51 @@ msgstr "SwitchyOmega is made possible by the <a href='https://github.com/FelisCa
 
 msgid "about_license"
 msgstr "SwitchyOmega is <a href='https://www.gnu.org/philosophy/free-sw.en.html'>free software</a> licensed under <a href='https://www.gnu.org/licenses/gpl.html'>GNU General Public License</a> Version 3 or later."
+
+msgid "options_gistTitle"
+msgstr "GitHub Gist sync"
+
+msgid "options_gistHelp"
+msgstr "Sync settings and profiles between SwitchyOmega installations through Gist. Local changes are uploaded automatically; remote changes are checked every 5 minutes."
+
+msgid "options_gistCreate"
+msgstr "Create a secret Gist"
+
+msgid "options_gistCreateToken"
+msgstr "Create a token with the gist scope"
+
+msgid "options_gistId"
+msgstr "Gist ID or URL"
+
+msgid "options_gistIdPlaceholder"
+msgstr "Gist ID or https://gist.github.com/username/GistID"
+
+msgid "options_gistCredentialsHelp"
+msgstr "Create a secret Gist containing any placeholder file first. Sync uses SwitchyOmega.json in that Gist. The token stays on this device and is excluded from sync and configuration exports."
+
+msgid "options_gistLastSync"
+msgstr "Last successful access:"
+
+msgid "options_gistConnect"
+msgstr "Connect and enable Gist sync"
+
+msgid "options_gistEnabled"
+msgstr "Gist sync is enabled. Use the same Gist and token on your other devices to connect."
+
+msgid "options_gistDisable"
+msgstr "Disable Gist sync"
+
+msgid "options_gistConflict"
+msgstr "The Gist already contains SwitchyOmega settings. Choose the initial sync direction."
+
+msgid "options_gistDirectionHelp"
+msgstr "Downloading replaces settings on this device; uploading replaces settings in the Gist. Automatic sync starts after your choice."
+
+msgid "options_gistDownload"
+msgstr "Use remote settings"
+
+msgid "options_gistUpload"
+msgstr "Upload local settings"
+
+msgid "options_gistOverwriteConfirm"
+msgstr "Replace SwitchyOmega.json in the Gist with the settings on this device? Other devices will receive these settings when they sync."

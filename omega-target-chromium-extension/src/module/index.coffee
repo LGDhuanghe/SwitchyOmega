@@ -1,5 +1,6 @@
 module.exports =
   Storage: require('./storage')
+  GistStorage: require('./gist_storage')
   Options: require('./options')
   ChromeTabs: require('./tabs')
   SwitchySharp: require('./switchysharp')

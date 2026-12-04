@@ -37,40 +37,44 @@ section.settings-group
         button.btn.btn-default(ng-click='restoreOnline()' ladda='restoringOnline' data-spinner-color="#000000")
           | {{'options_restoreOnlineSubmit' | tr}}
 section.settings-group
-  h3 {{'options_group_syncing' | tr}}
-  div(ng-show='syncOptions == "pristine" || syncOptions == "disabled"')
-    p.help-block(omega-html='"options_syncPristineHelp" | tr')
-    p
-      button.btn.btn-default(ng-click='enableOptionsSync()')
-        span.glyphicon.glyphicon-cloud-upload
-        = ' '
-        | {{'options_syncEnable' | tr}}
-  div(ng-show='syncOptions == "sync"')
-    p.alert.alert-success.width-limit
-      span.glyphicon.glyphicon-ok
+  h3 {{'options_gistTitle' | tr}}
+  p.help-block {{'options_gistHelp' | tr}}
+  p
+    a(href='https://gist.github.com/' target='_blank' rel='noopener noreferrer')
+      | {{'options_gistCreate' | tr}}
+    = ' · '
+    a(href='https://github.com/settings/tokens/new?scopes=gist&description=SwitchyOmega' target='_blank' rel='noopener noreferrer')
+      | {{'options_gistCreateToken' | tr}}
+  .form-group.width-limit
+    label(for='gist-id') {{'options_gistId' | tr}}
+    input#gist-id.form-control(type='text' ng-model='gistId' ng-disabled='syncOptions == "sync" || syncBusy' placeholder="{{'options_gistIdPlaceholder' | tr}}" autocomplete='off')
+  .form-group.width-limit
+    label(for='gist-token') GitHub Token
+    input#gist-token.form-control(type='password' ng-model='gistToken' ng-disabled='syncOptions == "sync" || syncBusy' autocomplete='off' spellcheck='false')
+  p.help-block {{'options_gistCredentialsHelp' | tr}}
+  p.alert.alert-danger.width-limit(ng-if='lastGistError') {{lastGistError}}
+  p.help-block(ng-if='lastGistSync')
+    | {{'options_gistLastSync' | tr}} {{lastGistSync | date:'yyyy-MM-dd HH:mm:ss'}}
+  div(ng-if='syncOptions != "sync" && syncOptions != "conflict"')
+    button.btn.btn-default(ng-click='enableOptionsSync()' ng-disabled='!gistId || !gistToken || syncBusy' ladda='syncBusy' data-spinner-color='#000000')
+      span.glyphicon.glyphicon-cloud-upload
       = ' '
-      | {{"options_syncSyncAlert" | tr}}
-    p.help-block(omega-html='"options_syncSyncHelp" | tr')
-    p
-      button.btn.btn-warning(ng-click='disableOptionsSync()')
-        span.glyphicon.glyphicon-remove-sign
-        = ' '
-        | {{'options_syncDisable' | tr}}
-  div(ng-show='syncOptions == "conflict"')
-    p.alert.alert-info.width-limit
-      span.glyphicon.glyphicon-info-sign
+      | {{'options_gistConnect' | tr}}
+  div(ng-if='syncOptions == "sync"')
+    p.alert.alert-success.width-limit {{'options_gistEnabled' | tr}}
+    button.btn.btn-warning(ng-click='disableOptionsSync()' ng-disabled='syncBusy' ladda='syncBusy' data-spinner-color='#000000')
+      span.glyphicon.glyphicon-remove-sign
       = ' '
-      | {{"options_syncConflictAlert" | tr}}
-    p.help-block(omega-html='"options_syncConflictHelp" | tr')
-    p
-      button.btn.btn-danger(ng-click='enableOptionsSync({force: true})')
-        span.glyphicon.glyphicon-cloud-download
-        = ' '
-        | {{'options_syncEnableForce' | tr}}
+      | {{'options_gistDisable' | tr}}
+  div(ng-if='syncOptions == "conflict"')
+    p.alert.alert-info.width-limit {{'options_gistConflict' | tr}}
+    p.help-block {{'options_gistDirectionHelp' | tr}}
+    button.btn.btn-default(ng-click='enableOptionsSync(true)' ng-disabled='!gistId || !gistToken || syncBusy' ladda='syncBusy' data-spinner-color='#000000')
+      span.glyphicon.glyphicon-cloud-download
       = ' '
-      button.btn.btn-link(ng-click='resetOptionsSync()')
-        span.glyphicon.glyphicon-erase
-        = ' '
-        | {{'options_syncReset' | tr}}
-  div(ng-show='syncOptions == "unsupported"')
-    p.help-block(omega-html='"options_syncUnsupportedHelp" | tr')
+      | {{'options_gistDownload' | tr}}
+    = ' '
+    button.btn.btn-danger(ng-click='resetOptionsSync()' ng-disabled='!gistId || !gistToken || syncBusy')
+      span.glyphicon.glyphicon-cloud-upload
+      = ' '
+      | {{'options_gistUpload' | tr}}

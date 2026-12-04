@@ -1147,3 +1147,51 @@ msgstr "SwitchyOmega 的诞生离不开 <a href='https://github.com/FelisCatus/S
 
 msgid "about_license"
 msgstr "SwitchyOmega 是<a href='https://www.gnu.org/philosophy/free-sw.zh-cn.html'>自由软件</a>，使用<a href='https://www.gnu.org/licenses/gpl.html'>GNU General Public License</a> 版本 3 及以上授权。"
+
+msgid "options_gistTitle"
+msgstr "GitHub Gist 同步"
+
+msgid "options_gistHelp"
+msgstr "通过 Gist 在多台设备上的 SwitchyOmega 之间同步设置和情景模式。本地修改后自动上传，每 5 分钟检查远端变更。"
+
+msgid "options_gistCreate"
+msgstr "创建私密 Gist"
+
+msgid "options_gistCreateToken"
+msgstr "创建具有 gist 权限的 Token"
+
+msgid "options_gistId"
+msgstr "Gist ID 或链接"
+
+msgid "options_gistIdPlaceholder"
+msgstr "填写 Gist ID 或 https://gist.github.com/用户名/GistID"
+
+msgid "options_gistCredentialsHelp"
+msgstr "先创建一个含任意说明文件的私密 Gist。同步使用其中的 SwitchyOmega.json；Token 仅保存在本机，不随配置同步或导出。"
+
+msgid "options_gistLastSync"
+msgstr "最近成功访问时间："
+
+msgid "options_gistConnect"
+msgstr "连接并启用 Gist 同步"
+
+msgid "options_gistEnabled"
+msgstr "Gist 同步已启用。其他设备填写相同的 Gist 和 Token 即可连接。"
+
+msgid "options_gistDisable"
+msgstr "停用 Gist 同步"
+
+msgid "options_gistConflict"
+msgstr "Gist 中已有 SwitchyOmega 配置，请选择首次同步方向。"
+
+msgid "options_gistDirectionHelp"
+msgstr "下载会覆盖本机配置；上传会覆盖 Gist 中的配置。选定后开启自动同步。"
+
+msgid "options_gistDownload"
+msgstr "使用远端配置"
+
+msgid "options_gistUpload"
+msgstr "上传本地配置"
+
+msgid "options_gistOverwriteConfirm"
+msgstr "确定用本机配置覆盖 Gist 中的 SwitchyOmega.json 吗？其他设备将在同步时收到这份配置。"
