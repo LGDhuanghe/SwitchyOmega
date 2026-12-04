@@ -34,8 +34,6 @@ class OptionsSync
   constructor: (@storage, @_bucket) ->
     @_pending = {}
     @_bucket ?= new TokenBucket(10, 10, 'minute', null)
-    @_bucket.clear ?= =>
-      @_bucket.tryRemoveTokens(@_bucket.content)
 
   ###*
   # Transform storage values for syncing. The default implementation applies no
@@ -104,64 +102,43 @@ class OptionsSync
   ###
   pendingChanges: -> @_pending
 
+  stop: ->
+    @enabled = false
+    clearTimeout(@_timeout) if @_timeout?
+    @_timeout = null
+    @_pending = {}
+    @storage.idle?() || Promise.resolve()
+
   _doPush: ->
     @_timeout = null
+    return unless @enabled
     return if @_waiting
     @_waiting = true
     @_bucket.removeTokens 1, =>
-      @storage.get(null).then((base) =>
-        changes = @_pending
-        @_pending = {}
+      unless @enabled
         @_waiting = false
+        return
+      changes = @_pending
+      @_pending = {}
+      @storage.get(null).then((base) =>
+        return unless @enabled
         Storage.operationsForChanges(changes, base: base, merge: @merge)
-      ).then ({set, remove}) =>
-        doSet =
-          if Object.keys(set).length == 0
-            Promise.resolve(0)
-          else
-            Log.log 'OptionsSync::set', set
-            @storage.set(set).return(1)
-        doSet.then((cost) =>
-          set = {}
-          if remove.length > 0
-            if @_bucket.tryRemoveTokens(cost)
-              Log.log 'OptionsSync::remove', remove
-              return @storage.remove(remove)
-            else
-              return Promise.reject('bucket')
-        ).catch (e) =>
-          # Re-submit the changes for syncing, but with lower priority.
-          for own key, value of set
-            if not (key of @_pending)
-              @_pending[key] = value
-          for key in remove
-            if not (key of @_pending)
-              @_pending[key] = undefined
-
-          if e == 'bucket'
-            @_doPush()
-          else if e instanceof Storage.RateLimitExceededError
-            Log.log 'OptionsSync::rateLimitExceeded'
-            # Try to clear the @_bucket to wait more time before retrying.
-            @_bucket.clear()
-            @requestPush({})
-            return
-          else if e instanceof Storage.QuotaExceededError
-            # For now, we just disable syncing for all changed profiles.
-            # TODO(catus): Remove the largest profile each time and retry.
-            valuesAffected = 0
-            for own key, value of set
-              if key[0] == '+' and value.syncOptions != 'disabled'
-                value.syncOptions = 'disabled'
-                value.syncError = {reason: 'quotaPerItem'}
-                valuesAffected++
-            if valuesAffected > 0
-              @requestPush({})
-            else
-              @_pending = {}
-            return
-          else
-            Promise.reject(e)
+      ).then((operations) =>
+        return unless operations? and @enabled
+        @_logOperations('OptionsSync::push', operations)
+        @storage.apply(operations)
+      ).catch((error) =>
+        # 保留失败的变更，新产生的本地变更优先。
+        for own key, value of changes when not (key of @_pending)
+          @_pending[key] = value
+        Log.error('OptionsSync::push', error)
+        if @enabled
+          clearTimeout(@_timeout) if @_timeout?
+          @_timeout = setTimeout(@_doPush.bind(this), 30000)
+      ).finally =>
+        @_waiting = false
+        if @enabled and not @_timeout? and Object.keys(@_pending).length
+          @requestPush({})
 
   _logOperations: (text, operations) ->
     if Object.keys(operations.set).length
@@ -193,6 +170,7 @@ class OptionsSync
   # @returns {function} Calling the returned function will stop watching.
   ###
   watchAndPull: (local) ->
+    stopped = false
     pullScheduled = null
     pull = {}
     doPull = =>
@@ -202,13 +180,18 @@ class OptionsSync
         pullScheduled = null
         Storage.operationsForChanges(changes, base: base, merge: @merge)
       ).then (operations) =>
+        return if stopped
         @_logOperations('OptionsSync::pull', operations)
         local.apply(operations)
 
-    @storage.watch null, (changes) =>
+    stop = @storage.watch null, (changes) =>
       for own key, value of changes
         pull[key] = value
       return if pullScheduled?
       pullScheduled = setTimeout(doPull, @pullThrottle)
+    return ->
+      stopped = true
+      stop()
+      clearTimeout(pullScheduled) if pullScheduled?
 
 module.exports = OptionsSync

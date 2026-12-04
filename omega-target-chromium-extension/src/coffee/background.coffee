@@ -172,12 +172,16 @@ actionForUrl = (url) ->
 storage = new OmegaTargetCurrent.Storage('local')
 state = new OmegaTargetCurrent.BrowserStorage(localStorage, 'omega.local.')
 
-if chrome?.storage?.sync or browser?.storage?.sync
-  syncStorage = new OmegaTargetCurrent.Storage('sync')
-  sync = new OmegaTargetCurrent.OptionsSync(syncStorage)
-  if localStorage['omega.local.syncOptions'] != '"sync"'
-    sync.enabled = false
-  sync.transformValue = OmegaTargetCurrent.Options.transformValueForSync
+syncStorage = new OmegaTargetCurrent.GistStorage(state, storage)
+sync = new OmegaTargetCurrent.OptionsSync(syncStorage)
+sync.enabled = localStorage['omega.local.syncOptions'] == '"sync"' and
+  !!localStorage['omega.local.gistId'] and
+  !!localStorage['omega.local.gistToken']
+sync.transformValue = OmegaTargetCurrent.Options.transformValueForSync
+syncStorage.merge = sync.merge
+unless localStorage['omega.local.gistId'] and
+    localStorage['omega.local.gistToken']
+  state.set({syncOptions: 'pristine'})
 
 proxyImpl = OmegaTargetCurrent.proxy.getProxyImpl(Log)
 state.set({proxyImplFeatures: proxyImpl.features})

@@ -12,9 +12,11 @@ describe 'OptionsSync', ->
   before ->
     # Silence storage and sync logging.
     sinon.stub(Log, 'log')
+    sinon.stub(Log, 'error')
 
   after ->
     Log.log.restore()
+    Log.error.restore()
 
   # coffeelint: disable=missing_fat_arrows
   hookPostBasic = (func, hook) -> ->
@@ -110,29 +112,45 @@ describe 'OptionsSync', ->
       sync.requestPush({e: 1})
       sync.requestPush({e: undefined})
 
-    it 'should disable syncing for the profiles if quota is exceeded', (done) ->
-      options = {'+a': {is: 'a', oversized: true}, b: {is: 'b'}}
-
+    it '读取远端失败后保留待上传变更，释放队列并安排重试', (done) ->
       storage = new Storage()
-      storage.set = (changes) ->
-        for key, value of changes
-          if value.oversized
-            err = new Storage.QuotaExceededError()
-            err.perItem = true
-            return Promise.reject(err)
-        storage.set.should.have.been.calledTwice
-        storage.set.should.have.been.calledWith(options)
-        storage.set.should.have.been.calledWith({b: {is: 'b'}})
-        options['+a'].syncOptions.should.equal('disabled')
-        options['+a'].syncError.reason.should.equal('quotaPerItem')
-        done()
-        Promise.resolve()
-
-      sinon.spy(storage, 'set')
-
+      storage.get = -> Promise.reject(new Error('模拟网络失败'))
       sync = new OptionsSync(storage, unlimited)
       sync.debounce = 0
-      sync.requestPush(options)
+      sync.requestPush({a: 1})
+      setTimeout((->
+        try
+          sync._waiting.should.equal(false)
+          sync.pendingChanges().should.eql({a: 1})
+          should.exist(sync._timeout)
+          clearTimeout(sync._timeout)
+          sync._timeout = null
+          storage.get = -> Promise.resolve({})
+          storage.apply = (operations) ->
+            operations.set.should.eql({a: 1})
+            done()
+            Promise.resolve()
+          sync._doPush()
+        catch error
+          sync.stop()
+          done(error)
+      ), 20)
+
+    it '停用后取消已经排队的上传', (done) ->
+      storage = new Storage()
+      sinon.spy(storage, 'set')
+      sync = new OptionsSync(storage, unlimited)
+      sync.debounce = 10
+      sync.requestPush({a: 1})
+      sync.stop().then ->
+        setTimeout((->
+          try
+            storage.set.should.not.have.been.called
+            sync.pendingChanges().should.eql({})
+            done()
+          catch error
+            done(error)
+        ), 20)
 
   describe '#copyTo', ->
     it 'should fetch all items from remote storage', (done) ->

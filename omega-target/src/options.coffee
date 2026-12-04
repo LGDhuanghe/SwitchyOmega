@@ -88,15 +88,12 @@ class Options
           @_state.set({'syncOptions': 'unsupported'})
         @_storage.get(null)
       else
+        @_syncReadFailed = false
         @_state.set({'syncOptions': 'sync'})
         @_syncWatchStop = @sync.watchAndPull(@_storage)
-        @sync.copyTo(@_storage).catch(Storage.StorageUnavailableError, =>
-          console.error('Warning: Sync storage is not available in this ' +
-            'browser! Disabling options sync.')
-          @_syncWatchStop?()
-          @_syncWatchStop = null
-          @sync = null
-          @_state.set({'syncOptions': 'unsupported'})
+        @sync.copyTo(@_storage).catch((error) =>
+          @_syncReadFailed = true
+          @log.error('Gist 同步读取失败，继续使用本地配置。', error)
         ).then =>
           @_storage.get(null)
 
@@ -107,12 +104,9 @@ class Options
     ).tap((options) =>
       @_options = options
       @_watchStop = @_watch()
-      # Try to set syncOptions to some value if not initialized.
+      # 首次连接 Gist 时再检查远端配置。
       @_state.get({'syncOptions': ''}).then ({syncOptions}) =>
-        return if syncOptions
-        @_state.set({'syncOptions': 'conflict'})
-        @sync.storage.get('schemaVersion').then ({schemaVersion}) =>
-          @_state.set({'syncOptions': 'pristine'}) if not schemaVersion
+        @_state.set({'syncOptions': 'pristine'}) unless syncOptions
     ).catch (e) =>
       return Promise.reject(e) unless retry > 0
 
@@ -122,7 +116,7 @@ class Options
             'firstRun': 'new'
             'web.switchGuide': 'showOnFirstUse'
           }).then (items) => @_state.set(items)
-          return null unless @sync?
+          return null unless @sync?.enabled
           @_state.get({'syncOptions': ''}).then ({syncOptions}) =>
             return if syncOptions == 'conflict'
             # Try to fetch options from sync storage.
@@ -180,7 +174,8 @@ class Options
     ).then => @getAll()
 
     @ready.then =>
-      @sync.requestPush(@_options) if @sync?.enabled
+      if @sync?.enabled and not @_syncReadFailed
+        @sync.requestPush(@_options)
 
       @_state.get({'firstRun': ''}).then ({firstRun}) =>
         @onFirstRun(firstRun) if firstRun
@@ -988,59 +983,67 @@ class Options
       return
 
   ###*
-  # Switch options syncing on and off.
-  # @param {boolean} enabled Whether to enable syncing
-  # @param {?{}} args Extra arguments
-  # @param {boolean=false} args.force If true, overwrite options when conflict
-  # @returns {Promise} A promise which is fulfilled when the syncing is switched
+  # 启用或停用 Gist 同步。
+  # @param {boolean} enabled 是否启用同步
+  # @param {{}} args Gist ID、Token 和首次同步方向
+  # @param {boolean=false} args.force 使用远端配置覆盖本地
+  # @param {boolean=false} args.overwrite 使用本地配置覆盖远端
+  # @returns {Promise} 同步状态更新后完成
   ###
-  setOptionsSync: (enabled, args) ->
-    @log.method('Options#setOptionsSync', this, arguments)
+  setOptionsSync: (enabled, args = {}) ->
+    # 参数含 Token，不能写入日志。
+    @log.method('Options#setOptionsSync', this, [enabled])
     if not @sync?
-      return Promise.reject(new Error('Options syncing is unsupported.'))
-    @_state.get({'syncOptions': ''}).then ({syncOptions}) =>
-      if not enabled
-        if syncOptions == 'sync'
-          @_state.set({'syncOptions': 'conflict'})
-        @sync.enabled = false
-        @_syncWatchStop?()
-        @_syncWatchStop = null
-        return
-
-      if syncOptions == 'conflict'
-        if not args?.force
-          return Promise.reject(new Error(
-            'Syncing not enabled due to conflict. Retry with force to overwrite
-            local options and enable syncing.'))
-      return if syncOptions == 'sync'
-      @_state.set({'syncOptions': 'sync'}).then =>
-        if syncOptions == 'conflict'
-          # Try to re-init options from sync.
-          @sync.enabled = false
-          @_storage.remove().then =>
-            @sync.enabled = true
-            @init()
-        else
-          @sync.enabled = true
-          @_syncWatchStop?()
-          @sync.requestPush(@_options)
-          @_syncWatchStop = @sync.watchAndPull(@_storage)
-          return
-
-  ###*
-  # Clear the sync storage, resetting syncing state to pristine.
-  # @returns {Promise} A promise which is fulfilled when the syncing is reset.
-  ###
-  resetOptionsSync: ->
-    @log.method('Options#resetOptionsSync', this, arguments)
-    if not @sync?
-      return Promise.reject(new Error('Options syncing is unsupported.'))
-    @sync.enabled = false
+      return Promise.reject(new Error('当前环境不支持 Gist 同步。'))
+    if enabled and @sync.enabled and not args.force and not args.overwrite
+      return Promise.resolve()
     @_syncWatchStop?()
     @_syncWatchStop = null
-    @_state.set({'syncOptions': 'conflict'})
+    @sync.stop().then =>
+      unless enabled
+        return @_state.set({syncOptions: 'disabled'})
+      @sync.storage.configure(args).then((config) =>
+        @sync.storage.inspect().then (remote) =>
+          validate = if remote.schemaVersion
+            @upgrade(remote).then ([options]) -> options
+          else
+            Promise.resolve(null)
+          validate.then (remoteOptions) =>
+            @_state.set(config).then =>
+              if remoteOptions and not args.force and not args.overwrite
+                return @_state.set({syncOptions: 'conflict'})
+              if args.force
+                unless remoteOptions
+                  throw new Error('Gist 中没有可下载的 SwitchyOmega 配置。')
+                replace = @_storage.get(null).then (base) =>
+                  removed = []
+                  for own key of base when not (key of remoteOptions)
+                    removed.push(key)
+                  # 先写入成功，再删除本机多余的配置。
+                  @_storage.set(remoteOptions).then => @_storage.remove(removed)
+              else
+                data = {}
+                for own key, value of @_options
+                  continue if value?.syncOptions == 'disabled'
+                  value = @sync.transformValue(value, key)
+                  data[key] = value unless typeof value == 'undefined'
+                replace = @sync.storage.replace(data)
+              replace.then =>
+                @_state.set({syncOptions: 'sync'}).then =>
+                  @sync.enabled = true
+                  @init()
+      )
 
-    return @sync.storage.remove().then =>
-      @_state.set({'syncOptions': 'pristine'})
+  ###*
+  # 用本地配置覆盖 Gist 中的配置，并启用同步。
+  # @param {{gistId: string, gistToken: string}} args Gist 连接信息
+  # @returns {Promise} 配置上传并启用同步后完成
+  ###
+  resetOptionsSync: (args = {}) ->
+    @setOptionsSync(true, {
+      gistId: args.gistId
+      gistToken: args.gistToken
+      overwrite: true
+    })
 
 module.exports = Options

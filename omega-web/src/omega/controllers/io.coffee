@@ -1,9 +1,24 @@
 angular.module('omega').controller 'IoCtrl', ($scope, $rootScope,
-  $window, $http, omegaTarget, downloadFile) ->
+  $window, $http, $interval, omegaTarget, downloadFile) ->
 
   omegaTarget.state('web.restoreOnlineUrl').then (url) ->
     if url
       $scope.restoreOnlineUrl = url
+
+  omegaTarget.state(['gistId', 'gistToken']).then ([gistId, gistToken]) ->
+    $scope.gistId = gistId || ''
+    $scope.gistToken = gistToken || ''
+
+  refreshSyncState = ->
+    omegaTarget.state([
+      'syncOptions', 'lastGistSync', 'lastGistError'
+    ]).then ([syncOptions, lastGistSync, lastGistError]) ->
+      $scope.syncOptions = syncOptions
+      $scope.lastGistSync = lastGistSync
+      $scope.lastGistError = lastGistError
+  refreshSyncState()
+  statusTimer = $interval(refreshSyncState, 5000)
+  $scope.$on '$destroy', -> $interval.cancel(statusTimer)
 
   $scope.exportOptions = ->
     $rootScope.applyOptionsConfirm().then ->
@@ -57,21 +72,33 @@ angular.module('omega').controller 'IoCtrl', ($scope, $rootScope,
     ), $scope.downloadError).finally ->
       $scope.restoringOnline = false
 
-  $scope.enableOptionsSync = (args) ->
-    enable = ->
-      omegaTarget.setOptionsSync(true, args).finally ->
-        $window.location.reload()
-    if args?.force
-      enable()
-    else
-      $rootScope.applyOptionsConfirm().then enable
+  changeSync = (action) ->
+    $rootScope.applyOptionsConfirm().then ->
+      $scope.syncBusy = true
+      action().then(-> $window.location.reload()).catch((error) ->
+        $rootScope.showAlert(
+          type: 'error'
+          message: error.message || String(error)
+        )
+        refreshSyncState()
+      ).finally -> $scope.syncBusy = false
+
+  $scope.enableOptionsSync = (force = false) ->
+    changeSync ->
+      omegaTarget.setOptionsSync(true, {
+        gistId: $scope.gistId
+        gistToken: $scope.gistToken
+        force: force
+      })
 
   $scope.disableOptionsSync = ->
-    omegaTarget.setOptionsSync(false).then ->
-      $rootScope.applyOptionsConfirm().then ->
-        $window.location.reload()
+    changeSync -> omegaTarget.setOptionsSync(false)
 
   $scope.resetOptionsSync = ->
-    omegaTarget.resetOptionsSync().then ->
-      $rootScope.applyOptionsConfirm().then ->
-        $window.location.reload()
+    message = omegaTarget.getMessage('options_gistOverwriteConfirm')
+    return unless $window.confirm(message)
+    changeSync ->
+      omegaTarget.resetOptionsSync({
+        gistId: $scope.gistId
+        gistToken: $scope.gistToken
+      })
