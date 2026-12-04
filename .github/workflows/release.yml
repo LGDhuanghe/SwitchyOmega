@@ -1,0 +1,82 @@
+name: 编译并发布
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+jobs:
+  release:
+    name: 构建扩展并发布 Release
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: write
+    env:
+      NODE_EXTRA_CA_CERTS: /etc/ssl/certs/ca-certificates.crt
+      npm_config_optional: 'false'
+
+    steps:
+      - name: 检出版本标签
+        uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - name: 准备旧版 Node.js 构建环境
+        uses: actions/setup-node@v6
+        with:
+          node-version: '10.24.1'
+          package-manager-cache: false
+
+      - name: 设置 npm 构建目录
+        run: |
+          echo "npm_config_prefix=$RUNNER_TEMP/switchyomega-npm" >> "$GITHUB_ENV"
+          echo "npm_config_cache=$RUNNER_TEMP/switchyomega-npm-cache" >> "$GITHUB_ENV"
+
+      - name: 安装构建工具
+        run: |
+          npm install --global npm@2.15.12 grunt-cli@1.2.0 bower@1.8.14
+          echo "$npm_config_prefix/bin" >> "$GITHUB_PATH"
+          git config --global url.https://github.com/.insteadOf git://github.com/
+
+      - name: 安装依赖并链接本地模块
+        working-directory: omega-build
+        run: |
+          npm run deps
+          npm run dev
+
+      - name: 编译各模块
+        run: |
+          for module in omega-pac omega-target omega-web; do
+            (
+              cd "$module"
+              grunt
+            )
+          done
+
+      - name: 打包 Chromium 扩展
+        working-directory: omega-target-chromium-extension
+        run: grunt release
+
+      - name: 发布 Release 并上传扩展包
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          package="$RUNNER_TEMP/SwitchyOmega_${GITHUB_REF_NAME}_Chromium_UNSIGNED.zip"
+          mv omega-target-chromium-extension/release.zip "$package"
+          if gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
+            gh release upload "$GITHUB_REF_NAME" "$package" \
+              --repo "$GITHUB_REPOSITORY" \
+              --clobber
+          else
+            options=()
+            if [[ "$GITHUB_REF_NAME" == *-* ]]; then
+              options+=(--prerelease)
+            fi
+            gh release create "$GITHUB_REF_NAME" "$package" \
+              --repo "$GITHUB_REPOSITORY" \
+              --verify-tag \
+              --title "$GITHUB_REF_NAME" \
+              --generate-notes \
+              "${options[@]}"
+          fi

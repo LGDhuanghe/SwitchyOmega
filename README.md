@@ -117,6 +117,26 @@ To build the project:
 To enable `grunt watch`, run `grunt watch` once in the `omega-build` directory.
 This will effectively run `grunt watch` in every module in this project.
 
+## 发布 GitHub Release
+
+推送以 `v` 开头的版本标签后，`.github/workflows/release.yml` 会自动安装依赖、
+编译并打包 Chromium 扩展，创建对应的 GitHub Release，并上传
+`SwitchyOmega_<标签>_Chromium_UNSIGNED.zip`。标签包含 `-` 时会标记为预发布版本。
+工作流使用 GitHub 自动提供的令牌，无需额外配置个人访问令牌。
+
+发布前，手动更新 `omega-target-chromium-extension/overlay/manifest.json` 中的
+`version` 并提交代码。标签应指向包含本次发布代码和工作流的提交。以下以
+`v2.5.22` 为例，请替换为实际版本号：
+
+```bash
+git tag v2.5.22
+git push origin v2.5.22
+```
+
+推送后可在仓库的 Actions 页面查看执行进度，成功后在 Releases 页面下载扩展包。
+该 ZIP 是未签名扩展包，解压后需在支持此扩展的 Chromium 浏览器中通过开发者模式
+加载；工作流不会生成签名 CRX 或发布到浏览器扩展商店。
+
 License
 -------
 ![GPLv3](https://www.gnu.org/graphics/gplv3-127x51.png)
